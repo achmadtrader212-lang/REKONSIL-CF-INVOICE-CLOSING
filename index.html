@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Monitoring Rekonsiliasi Keuangan Cabang</title>
+  <!-- Library Export Excel (SheetJS) & PDF (jsPDF + AutoTable) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
     :root {
       --bg-dark: #0f172a;
@@ -64,6 +68,13 @@
       margin-top: 4px;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
     .live-badge {
       display: flex;
       align-items: center;
@@ -91,13 +102,47 @@
       100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
 
+    /* Tombol Export */
+    .btn-export {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.15s, opacity 0.2s, box-shadow 0.2s;
+    }
+
+    .btn-export:hover {
+      transform: translateY(-1px);
+      opacity: 0.92;
+    }
+
+    .btn-export:active {
+      transform: translateY(0);
+    }
+
+    .btn-excel {
+      background: linear-gradient(135deg, #10b981, #047857);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+
+    .btn-pdf {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
+    }
+
     /* Filter Bar */
     .filter-card {
       background: var(--card-bg);
       border: 1px solid var(--border-color);
       border-radius: 12px;
       padding: 20px;
-      margin-bottom: 24px;
+      margin-bottom: 20px;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 16px;
@@ -126,14 +171,95 @@
       border-radius: 8px;
       font-size: 0.9rem;
       outline: none;
-      transition: border-color 0.2s;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      color-scheme: dark;
+      cursor: pointer;
     }
 
+    .form-control:hover,
     .form-control:focus {
       border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
     }
 
-    /* Table Card */
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) brightness(1.3);
+      background-color: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      border-radius: 6px;
+      padding: 5px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator:hover {
+      background-color: rgba(16, 185, 129, 0.4);
+    }
+
+    /* Ringkasan Total Selisih di Atas Tabel */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .summary-box {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .summary-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .summary-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .summary-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .summary-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      padding: 6px 14px;
+      border-radius: 8px;
+    }
+
+    .summary-ok {
+      color: var(--primary);
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .summary-alert {
+      color: var(--danger);
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .summary-neutral {
+      color: var(--text-muted);
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    /* Table Card dengan Sticky Header */
     .table-card {
       background: var(--card-bg);
       border: 1px solid var(--border-color);
@@ -144,15 +270,21 @@
 
     .table-responsive {
       overflow-x: auto;
+      overflow-y: auto;
+      max-height: 62vh;
     }
 
     table {
       width: 100%;
-      border-collapse: collapse;
+      border-collapse: separate;
+      border-spacing: 0;
       text-align: left;
     }
 
-    th {
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
       background: #162032;
       color: var(--text-muted);
       font-size: 0.78rem;
@@ -160,41 +292,62 @@
       text-transform: uppercase;
       letter-spacing: 0.05em;
       padding: 14px 16px;
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: 2px solid var(--border-color);
       white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
     }
 
     td {
-      padding: 14px 16px;
+      padding: 13px 16px;
       border-bottom: 1px solid rgba(51, 65, 85, 0.5);
       font-size: 0.9rem;
       white-space: nowrap;
     }
 
+    tbody tr {
+      transition: background-color 0.15s;
+    }
+
     tbody tr:hover {
-      background: rgba(255, 255, 255, 0.03);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    tbody tr.row-has-diff {
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    tbody tr.row-has-diff:hover {
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    tbody tr.row-has-diff td:first-child {
+      border-left: 4px solid var(--danger);
     }
 
     .num-col {
-      text-align: right;
+      text-align: center;
       font-variant-numeric: tabular-nums;
       font-weight: 600;
     }
 
     .badge-zero {
+      display: inline-block;
       color: var(--primary);
       background: rgba(16, 185, 129, 0.12);
-      padding: 4px 10px;
+      padding: 4px 12px;
       border-radius: 6px;
       font-size: 0.85rem;
     }
 
     .badge-diff {
-      color: var(--danger);
-      background: rgba(239, 68, 68, 0.15);
-      padding: 4px 10px;
+      display: inline-block;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.28);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      padding: 4px 12px;
       border-radius: 6px;
       font-size: 0.85rem;
+      font-weight: 700;
     }
 
     .empty-note {
@@ -203,6 +356,31 @@
       color: var(--warning);
       font-size: 1rem;
       font-weight: 600;
+    }
+
+    /* Toast Notifikasi Peringatan */
+    #toastNotice {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1e293b;
+      border: 1px solid var(--warning);
+      color: #fde68a;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      z-index: 10000;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.25s, transform 0.25s;
+    }
+
+    #toastNotice.show {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     /* Loading Overlay dengan Animasi Mengetik */
@@ -274,19 +452,12 @@
   <!-- Overlay Loading Animasi Orang Mengetik -->
   <div id="loadingOverlay">
     <svg class="typing-scene" viewBox="0 0 160 120" fill="none">
-      <!-- Meja -->
       <rect x="20" y="95" width="120" height="6" rx="3" fill="#334155"/>
-      <!-- Kepala Orang -->
       <circle cx="80" cy="34" r="14" fill="#38bdf8"/>
-      <!-- Badan -->
       <path d="M56 76C56 61.6406 66.7452 50 80 50C93.2548 50 104 61.6406 104 76V85H56V76Z" fill="#0284c7"/>
-      <!-- Laptop Base -->
       <rect x="48" y="89" width="64" height="6" rx="2" fill="#94a3b8"/>
-      <!-- Layar Laptop -->
       <path class="screen-glow" d="M54 56C54 53.7909 55.7909 52 58 52H102C104.209 52 106 53.7909 106 56V89H54V56Z" fill="#1e293b" stroke="#10b981" stroke-width="2.5"/>
-      <!-- Logo Keuangan di Belakang Laptop -->
       <circle cx="80" cy="70" r="6" fill="#10b981"/>
-      <!-- Tangan Kiri & Kanan Mengetik -->
       <circle class="hand-left" cx="62" cy="85" r="5" fill="#bae6fd"/>
       <circle class="hand-right" cx="98" cy="85" r="5" fill="#bae6fd"/>
     </svg>
@@ -294,15 +465,22 @@
     <div class="loading-sub">Sinkronisasi real-time dengan Spreadsheet...</div>
   </div>
 
+  <!-- Toast Notifikasi -->
+  <div id="toastNotice"></div>
+
   <div class="container">
     <div class="header">
       <div class="header-title">
         <h1>📊 Financial Audit & Closing Monitor</h1>
         <p>Rekonsiliasi Harian Invoice, Laporan Closing, dan CF Cabang</p>
       </div>
-      <div class="live-badge">
-        <span class="pulse-dot"></span>
-        <span id="syncStatus">LIVE SYNC: 3 DETIK</span>
+      <div class="header-actions">
+        <button type="button" id="btnExportExcel" class="btn-export btn-excel">📥 Export Excel</button>
+        <button type="button" id="btnExportPdf" class="btn-export btn-pdf">📄 Export PDF</button>
+        <div class="live-badge">
+          <span class="pulse-dot"></span>
+          <span id="syncStatus">LIVE SYNC: 3 DETIK</span>
+        </div>
       </div>
     </div>
 
@@ -321,6 +499,25 @@
         <select id="cabangSelect" class="form-control">
           <option value="">-- Silahkan Pilih Cabang --</option>
         </select>
+      </div>
+    </div>
+
+    <!-- Total Selisih di Atas Tabel -->
+    <div class="summary-grid">
+      <div class="summary-box">
+        <div class="summary-info">
+          <span class="summary-label">Total Selisih (Closing VS CF)</span>
+          <span class="summary-sub">Akumulasi periode terpilih</span>
+        </div>
+        <div id="totalSelisihClosingCF" class="summary-value summary-neutral">-</div>
+      </div>
+
+      <div class="summary-box">
+        <div class="summary-info">
+          <span class="summary-label">Total Selisih (Invoice VS CF)</span>
+          <span class="summary-sub">Akumulasi periode terpilih</span>
+        </div>
+        <div id="totalSelisihInvoiceCF" class="summary-value summary-neutral">-</div>
       </div>
     </div>
 
@@ -354,6 +551,8 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbxEnxjERXcSrLOkvxqRiImpRVw2kvmlFYwnlc1Do178ferma3MHuCWVWksH_juIMTY5/exec";
 
     let globalData = [];
+    let currentFilteredRows = [];
+    let currentTotals = { invoice: 0, closing: 0, cf: 0, selisihClosingCF: 0, selisihInvoiceCF: 0 };
     let cabangInitialized = false;
     let isFetching = false;
 
@@ -363,6 +562,17 @@
     const tableBody = document.getElementById("tableBody");
     const loadingOverlay = document.getElementById("loadingOverlay");
     const syncStatus = document.getElementById("syncStatus");
+    const totalSelisihClosingCFEl = document.getElementById("totalSelisihClosingCF");
+    const totalSelisihInvoiceCFEl = document.getElementById("totalSelisihInvoiceCF");
+    const toastNotice = document.getElementById("toastNotice");
+
+    function showToast(msg) {
+      toastNotice.textContent = msg;
+      toastNotice.classList.add("show");
+      setTimeout(() => {
+        toastNotice.classList.remove("show");
+      }, 3000);
+    }
 
     function setDefaultDates() {
       const now = new Date();
@@ -396,6 +606,17 @@
       }
       const prefix = num > 0 ? "+" : "";
       return `<span class="badge-diff">${prefix}${formatted}</span>`;
+    }
+
+    function updateSummaryCard(el, totalVal, hasCabang) {
+      if (!hasCabang) {
+        el.textContent = "-";
+        el.className = "summary-value summary-neutral";
+        return;
+      }
+      const prefix = totalVal > 0 ? "+" : "";
+      el.textContent = totalVal === 0 ? "0" : `${prefix}${formatAngka(totalVal)}`;
+      el.className = totalVal === 0 ? "summary-value summary-ok" : "summary-value summary-alert";
     }
 
     async function fetchSheetData(isManualTrigger = false) {
@@ -441,7 +662,12 @@
       const startVal = startDateInput.value;
       const endVal = endDateInput.value;
 
+      currentFilteredRows = [];
+      currentTotals = { invoice: 0, closing: 0, cf: 0, selisihClosingCF: 0, selisihInvoiceCF: 0 };
+
       if (!selectedCabang) {
+        updateSummaryCard(totalSelisihClosingCFEl, 0, false);
+        updateSummaryCard(totalSelisihInvoiceCFEl, 0, false);
         tableBody.innerHTML = `
           <tr>
             <td colspan="7" class="empty-note">Silahkan pilih cabang</td>
@@ -459,6 +685,8 @@
         .sort((a, b) => a.isoDate.localeCompare(b.isoDate));
 
       if (filtered.length === 0) {
+        updateSummaryCard(totalSelisihClosingCFEl, 0, true);
+        updateSummaryCard(totalSelisihInvoiceCFEl, 0, true);
         tableBody.innerHTML = `
           <tr>
             <td colspan="7" class="empty-note">Tidak ada data pada periode tanggal yang dipilih</td>
@@ -468,13 +696,33 @@
       }
 
       let rowsHTML = "";
+
       filtered.forEach(item => {
         const metrics = item.cabang[selectedCabang] || { invoice: 0, closing: 0, cf: 0 };
         const selisihClosingCF = metrics.closing - metrics.cf;
         const selisihInvoiceCF = metrics.invoice - metrics.cf;
 
+        currentTotals.invoice += metrics.invoice;
+        currentTotals.closing += metrics.closing;
+        currentTotals.cf += metrics.cf;
+        currentTotals.selisihClosingCF += selisihClosingCF;
+        currentTotals.selisihInvoiceCF += selisihInvoiceCF;
+
+        currentFilteredRows.push({
+          cabang: selectedCabang,
+          tanggal: item.displayDate,
+          invoice: metrics.invoice,
+          closing: metrics.closing,
+          cf: metrics.cf,
+          selisihClosingCF: selisihClosingCF,
+          selisihInvoiceCF: selisihInvoiceCF
+        });
+
+        const hasDiff = (selisihClosingCF !== 0 || selisihInvoiceCF !== 0);
+        const rowClass = hasDiff ? 'class="row-has-diff"' : '';
+
         rowsHTML += `
-          <tr>
+          <tr ${rowClass}>
             <td><strong>${selectedCabang}</strong></td>
             <td>${item.displayDate}</td>
             <td class="num-col">${formatAngka(metrics.invoice)}</td>
@@ -486,8 +734,185 @@
         `;
       });
 
+      updateSummaryCard(totalSelisihClosingCFEl, currentTotals.selisihClosingCF, true);
+      updateSummaryCard(totalSelisihInvoiceCFEl, currentTotals.selisihInvoiceCF, true);
       tableBody.innerHTML = rowsHTML;
     }
+
+    // Export ke Excel (.xlsx)
+    document.getElementById("btnExportExcel").addEventListener("click", () => {
+      const selectedCabang = cabangSelect.value;
+      if (!selectedCabang) {
+        showToast("Silahkan pilih cabang terlebih dahulu sebelum export!");
+        return;
+      }
+      if (currentFilteredRows.length === 0) {
+        showToast("Tidak ada data untuk di-export pada periode ini.");
+        return;
+      }
+
+      const startVal = startDateInput.value || "-";
+      const endVal = endDateInput.value || "-";
+
+      const sheetData = [
+        ["LAPORAN REKONSILIASI INVOICE, CLOSING & CF"],
+        ["Cabang", selectedCabang],
+        ["Periode", `${startVal} s/d ${endVal}`],
+        [],
+        [
+          "Nama Cabang",
+          "Tanggal",
+          "Invoice",
+          "Laporan Closing",
+          "CF",
+          "Selisih (Closing VS CF)",
+          "Selisih (Invoice VS CF)"
+        ]
+      ];
+
+      currentFilteredRows.forEach(r => {
+        sheetData.push([
+          r.cabang,
+          r.tanggal,
+          r.invoice,
+          r.closing,
+          r.cf,
+          r.selisihClosingCF,
+          r.selisihInvoiceCF
+        ]);
+      });
+
+      sheetData.push([
+        "TOTAL",
+        "",
+        currentTotals.invoice,
+        currentTotals.closing,
+        currentTotals.cf,
+        currentTotals.selisihClosingCF,
+        currentTotals.selisihInvoiceCF
+      ]);
+
+      const ws = XLSX.utils.aoa_to_sheet(sheetData);
+      ws["!cols"] = [
+        { wch: 22 },
+        { wch: 15 },
+        { wch: 14 },
+        { wch: 18 },
+        { wch: 14 },
+        { wch: 24 },
+        { wch: 24 }
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Rekonsiliasi");
+
+      const safeCabang = selectedCabang.replace(/[^a-zA-Z0-9_-]/g, "_");
+      XLSX.writeFile(wb, `Rekonsiliasi_${safeCabang}_${startVal}_sd_${endVal}.xlsx`);
+    });
+
+    // Export ke PDF (.pdf)
+    document.getElementById("btnExportPdf").addEventListener("click", () => {
+      const selectedCabang = cabangSelect.value;
+      if (!selectedCabang) {
+        showToast("Silahkan pilih cabang terlebih dahulu sebelum export!");
+        return;
+      }
+      if (currentFilteredRows.length === 0) {
+        showToast("Tidak ada data untuk di-export pada periode ini.");
+        return;
+      }
+
+      const startVal = startDateInput.value || "-";
+      const endVal = endDateInput.value || "-";
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text("LAPORAN REKONSILIASI INVOICE, LAPORAN CLOSING & CF", 14, 15);
+
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Cabang: ${selectedCabang}   |   Periode: ${startVal} s/d ${endVal}`, 14, 22);
+
+      const head = [[
+        "Nama Cabang",
+        "Tanggal",
+        "Invoice",
+        "Laporan Closing",
+        "CF",
+        "Selisih (Closing VS CF)",
+        "Selisih (Invoice VS CF)"
+      ]];
+
+      const body = currentFilteredRows.map(r => [
+        r.cabang,
+        r.tanggal,
+        formatAngka(r.invoice),
+        formatAngka(r.closing),
+        formatAngka(r.cf),
+        (r.selisihClosingCF > 0 ? "+" : "") + formatAngka(r.selisihClosingCF),
+        (r.selisihInvoiceCF > 0 ? "+" : "") + formatAngka(r.selisihInvoiceCF)
+      ]);
+
+      body.push([
+        "TOTAL",
+        "-",
+        formatAngka(currentTotals.invoice),
+        formatAngka(currentTotals.closing),
+        formatAngka(currentTotals.cf),
+        (currentTotals.selisihClosingCF > 0 ? "+" : "") + formatAngka(currentTotals.selisihClosingCF),
+        (currentTotals.selisihInvoiceCF > 0 ? "+" : "") + formatAngka(currentTotals.selisihInvoiceCF)
+      ]);
+
+      doc.autoTable({
+        startY: 27,
+        head: head,
+        body: body,
+        theme: "grid",
+        styles: {
+          fontSize: 9,
+          cellPadding: 3,
+          halign: "center",
+          valign: "middle"
+        },
+        headStyles: {
+          fillColor: [22, 32, 50],
+          textColor: [255, 255, 255],
+          fontStyle: "bold"
+        },
+        columnStyles: {
+          0: { halign: "left", fontStyle: "bold" }
+        },
+        didParseCell: function(data) {
+          if (data.section === "body") {
+            const isTotalRow = data.row.index === body.length - 1;
+            if (isTotalRow) {
+              data.cell.styles.fillColor = [226, 232, 240];
+              data.cell.styles.fontStyle = "bold";
+              data.cell.styles.textColor = [15, 23, 42];
+            } else {
+              const rowObj = currentFilteredRows[data.row.index];
+              if (rowObj && (rowObj.selisihClosingCF !== 0 || rowObj.selisihInvoiceCF !== 0)) {
+                data.cell.styles.fillColor = [254, 226, 226];
+                data.cell.styles.textColor = [153, 27, 27];
+              }
+            }
+          }
+        }
+      });
+
+      const safeCabang = selectedCabang.replace(/[^a-zA-Z0-9_-]/g, "_");
+      doc.save(`Rekonsiliasi_${safeCabang}_${startVal}_sd_${endVal}.pdf`);
+    });
+
+    [startDateInput, endDateInput].forEach(input => {
+      input.addEventListener("click", () => {
+        if (typeof input.showPicker === "function") {
+          try { input.showPicker(); } catch (e) {}
+        }
+      });
+    });
 
     startDateInput.addEventListener("change", () => fetchSheetData(true));
     endDateInput.addEventListener("change", () => fetchSheetData(true));
